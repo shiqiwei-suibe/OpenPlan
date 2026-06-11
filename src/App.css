@@ -49,7 +49,8 @@ body {
 
 button,
 input,
-textarea {
+textarea,
+select {
   font: inherit;
 }
 
@@ -125,7 +126,7 @@ nav button.active {
 .content {
   flex: 1;
   width: 100%;
-  max-width: 1220px;
+  max-width: none;
   padding: 34px 48px 54px;
 }
 
@@ -630,6 +631,22 @@ h3 {
   align-content: start;
 }
 
+.month-list-scroll {
+  max-height: 640px;
+  overflow-y: auto;
+  padding-right: 6px;
+  scroll-behavior: smooth;
+}
+
+.month-list-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.month-list-scroll::-webkit-scrollbar-thumb {
+  background: rgba(184, 95, 123, 0.24);
+  border-radius: 999px;
+}
+
 .month-tab {
   min-height: 48px;
   padding: 12px 14px;
@@ -674,21 +691,6 @@ h3 {
   color: var(--muted);
 }
 
-.yearly-list {
-  gap: 18px;
-}
-
-.yearly-goal {
-  padding: 26px;
-}
-
-.yearly-goal .goal-head strong {
-  color: var(--text);
-  font-size: 28px;
-  font-weight: 950;
-  line-height: 1.35;
-}
-
 .goal-head {
   display: flex;
   align-items: center;
@@ -730,6 +732,123 @@ h3 {
   width: 100%;
   margin-top: 18px;
   accent-color: var(--lavender-deep);
+}
+
+/* 年度目标四列表格：核心修复 */
+.year-table-board {
+  width: 100%;
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+  margin-top: 28px;
+  border: 1px solid rgba(184, 95, 123, 0.18);
+  border-radius: 28px;
+  background: rgba(255, 255, 255, 0.76);
+  box-shadow: 0 18px 42px var(--shadow);
+  overflow: hidden;
+}
+
+.year-table-column {
+  min-height: 560px;
+  padding: 22px 18px;
+  background: rgba(255, 255, 255, 0.46);
+}
+
+.year-table-column:not(:last-child) {
+  border-right: 1px solid rgba(124, 97, 170, 0.18);
+}
+
+.year-table-head {
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid rgba(184, 95, 123, 0.14);
+  margin-bottom: 18px;
+}
+
+.year-table-head h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 24px;
+  font-weight: 950;
+  line-height: 1.2;
+}
+
+.year-table-list {
+  display: grid;
+  gap: 14px;
+  align-content: start;
+}
+
+.year-progress-card {
+  width: 100%;
+  min-height: 108px;
+  padding: 16px;
+  border: 1px solid rgba(184, 95, 123, 0.18);
+  border-radius: 22px;
+  background: linear-gradient(135deg, #ffffff, var(--pink-soft));
+  color: #6f3b50;
+  text-align: left;
+  box-shadow: 0 12px 26px rgba(184, 95, 123, 0.1);
+  transition: 0.2s;
+}
+
+.year-progress-card:hover {
+  transform: translateY(-2px);
+  background: linear-gradient(135deg, var(--sky-soft), var(--lavender-soft));
+}
+
+.year-progress-card span {
+  display: block;
+  min-height: 42px;
+  color: var(--text);
+  font-size: 17px;
+  font-weight: 950;
+  line-height: 1.45;
+}
+
+.year-card-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.year-card-progress-meta small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.year-card-progress-meta strong {
+  color: var(--lavender-deep);
+  font-size: 16px;
+  font-weight: 950;
+}
+
+.year-card-progress-track {
+  width: 100%;
+  height: 9px;
+  margin-top: 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(124, 97, 170, 0.12);
+  overflow: hidden;
+}
+
+.year-card-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--sky), var(--lavender), var(--pink));
+}
+
+.year-empty {
+  padding: 16px;
+  border: 1px dashed rgba(184, 95, 123, 0.2);
+  border-radius: 18px;
+  color: var(--muted);
+  text-align: center;
+  background: rgba(255, 255, 255, 0.48);
 }
 
 .modal-backdrop {
@@ -777,7 +896,9 @@ h3 {
 }
 
 .modal-field input,
-.modal-field textarea {
+.modal-field textarea,
+.modal-field select,
+.link-actions select {
   width: 100%;
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -786,8 +907,10 @@ h3 {
   color: var(--text);
 }
 
-.modal-field input {
-  height: 48px;
+.modal-field input,
+.modal-field select,
+.link-actions select {
+  min-height: 48px;
   padding: 0 14px;
 }
 
@@ -799,9 +922,82 @@ h3 {
 }
 
 .modal-field input:focus,
-.modal-field textarea:focus {
+.modal-field textarea:focus,
+.modal-field select:focus,
+.link-actions select:focus {
   border-color: var(--lavender);
   box-shadow: 0 0 0 4px rgba(205, 183, 246, 0.18);
+}
+
+.second-reminder-btn {
+  width: 100%;
+  min-height: 46px;
+  margin-top: 14px;
+  border: 1px dashed rgba(124, 97, 170, 0.32);
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--sky-soft), var(--lavender-soft));
+  color: var(--lavender-deep);
+  font-weight: 850;
+}
+
+.year-detail-modal {
+  max-height: 86vh;
+  overflow-y: auto;
+}
+
+.year-detail-meta {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 16px;
+  border-radius: 18px;
+  background: linear-gradient(135deg, var(--sky-soft), var(--yellow-soft));
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.link-panel {
+  margin-top: 22px;
+  padding: 18px;
+  border: 1px solid rgba(124, 97, 170, 0.2);
+  border-radius: 22px;
+  background: linear-gradient(135deg, #ffffff, var(--lavender-soft));
+}
+
+.link-panel h4 {
+  margin: 0 0 12px;
+  font-size: 18px;
+  color: var(--text);
+}
+
+.link-panel p {
+  margin: 12px 0 0;
+  color: var(--muted);
+  line-height: 1.7;
+}
+
+.link-actions {
+  display: grid;
+  gap: 12px;
+}
+
+.cancel-link-btn {
+  min-height: 46px;
+  border: 1px solid rgba(184, 95, 123, 0.22);
+  border-radius: 16px;
+  background: #ffffff;
+  color: var(--pink-deep);
+  font-weight: 850;
+}
+
+.danger-confirm-btn {
+  min-width: 96px;
+  height: 46px;
+  border: 1px solid rgba(184, 95, 123, 0.3);
+  border-radius: 16px;
+  background: #fff1f5;
+  color: var(--pink-deep);
+  font-weight: 850;
 }
 
 .modal-actions {
@@ -834,6 +1030,42 @@ h3 {
 
 .confirm-btn:hover {
   background: linear-gradient(135deg, #ffdce7, #dff4ff);
+}
+
+.item-detail {
+  display: grid;
+  gap: 4px;
+}
+
+.daily-chip-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.chip-delete-btn {
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(184, 95, 123, 0.22);
+  border-radius: 999px;
+  background: #ffffff;
+  color: var(--pink-deep);
+  font-weight: 900;
+}
+
+@media (max-width: 1100px) {
+  .year-table-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .year-table-column:nth-child(2) {
+    border-right: none;
+  }
+
+  .year-table-column:nth-child(1),
+  .year-table-column:nth-child(2) {
+    border-bottom: 1px solid rgba(124, 97, 170, 0.16);
+  }
 }
 
 @media (max-width: 980px) {
@@ -919,19 +1151,17 @@ h3 {
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
-  .daily-chip-wrap {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+
+  .year-table-board {
+    grid-template-columns: 1fr !important;
   }
-  
-  .chip-delete-btn {
-    width: 28px;
-    height: 28px;
-    border: 1px solid rgba(184, 95, 123, 0.22);
-    border-radius: 999px;
-    background: #ffffff;
-    color: var(--pink-deep);
-    font-weight: 900;
+
+  .year-table-column {
+    min-height: auto;
+  }
+
+  .year-table-column:not(:last-child) {
+    border-right: none;
+    border-bottom: 1px solid rgba(124, 97, 170, 0.16);
   }
 }

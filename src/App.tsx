@@ -3,9 +3,23 @@ import './App.css'
 
 type Page = 'dashboard' | 'daily' | 'monthly' | 'yearly'
 
-type ModalType = 'daily' | 'monthTask' | 'yearly' | null
+type ModalType = 'daily' | 'monthTask' | 'yearly' | 'yearDetail' | null
 
-type Quadrant = 'importantUrgent' | 'importantNotUrgent' | 'notImportantUrgent' | 'notImportantNotUrgent'
+type Quadrant =
+  | 'importantUrgent'
+  | 'importantNotUrgent'
+  | 'notImportantUrgent'
+  | 'notImportantNotUrgent'
+
+type YearCategory = 'life' | 'health' | 'growth' | 'side'
+
+type LinkType = 'none' | 'daily' | 'month'
+
+type ReminderSet = {
+  first: string
+  secondEnabled: boolean
+  second: string
+}
 
 type DailyTask = {
   id: string
@@ -13,7 +27,7 @@ type DailyTask = {
   detail: string
   done: boolean
   date: string
-  reviewTime: string
+  reminders: ReminderSet
   quadrant: Quadrant
 }
 
@@ -22,7 +36,7 @@ type MonthTask = {
   title: string
   detail: string
   done: boolean
-  reviewTime: string
+  reminders: ReminderSet
 }
 
 type MonthPlan = {
@@ -34,8 +48,11 @@ type YearlyGoal = {
   id: string
   title: string
   detail: string
+  category: YearCategory
   progress: number
-  reviewTime: string
+  reminders: ReminderSet
+  linkedType: LinkType
+  linkedId: string
   createdAt: string
 }
 
@@ -43,6 +60,20 @@ type Review = {
   id: string
   content: string
   createdAt: string
+}
+
+const quadrantLabels: Record<Quadrant, string> = {
+  importantUrgent: '重要且紧急',
+  importantNotUrgent: '重要不紧急',
+  notImportantUrgent: '不重要但紧急',
+  notImportantNotUrgent: '不重要不紧急',
+}
+
+const yearCategoryLabels: Record<YearCategory, string> = {
+  life: '⛳️生活',
+  health: '🏋️健康',
+  growth: '💪自我提升',
+  side: '💸副业爱好',
 }
 
 function createId() {
@@ -55,6 +86,30 @@ function createId() {
 
 function todayString() {
   return new Date().toISOString().slice(0, 10)
+}
+
+function nowDateTimeLocal() {
+  const now = new Date()
+  const offset = now.getTimezoneOffset()
+  const local = new Date(now.getTime() - offset * 60 * 1000)
+  return local.toISOString().slice(0, 16)
+}
+
+function tomorrowDateTimeLocal() {
+  const now = new Date()
+  now.setDate(now.getDate() + 1)
+  now.setHours(9, 0, 0, 0)
+  const offset = now.getTimezoneOffset()
+  const local = new Date(now.getTime() - offset * 60 * 1000)
+  return local.toISOString().slice(0, 16)
+}
+
+function createDefaultReminder(): ReminderSet {
+  return {
+    first: nowDateTimeLocal(),
+    secondEnabled: false,
+    second: tomorrowDateTimeLocal(),
+  }
 }
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -73,24 +128,45 @@ function createDefaultMonthPlans(): MonthPlan[] {
   }))
 }
 
-const quadrantLabels: Record<Quadrant, string> = {
-  importantUrgent: '重要且紧急',
-  importantNotUrgent: '重要不紧急',
-  notImportantUrgent: '不重要但紧急',
-  notImportantNotUrgent: '不重要不紧急',
+function normalizeMonthPlans(rawPlans: MonthPlan[]) {
+  const defaultPlans = createDefaultMonthPlans()
+
+  return defaultPlans.map((defaultPlan) => {
+    const existing = rawPlans.find((plan) => plan.month === defaultPlan.month)
+    return existing || defaultPlan
+  })
+}
+
+function formatDateTime(value: string) {
+  if (!value) return '未设置'
+
+  try {
+    return new Date(value).toLocaleString('zh-CN', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+  } catch {
+    return value
+  }
 }
 
 export default function App() {
+  const currentMonth = new Date().getMonth() + 1
+
   const [page, setPage] = useState<Page>('dashboard')
   const [modalType, setModalType] = useState<ModalType>(null)
-  const [selectedMonth, setSelectedMonth] = useState(1)
+  const [selectedMonth, setSelectedMonth] = useState(currentMonth)
+  const [selectedYearGoalId, setSelectedYearGoalId] = useState('')
 
   const [dailyTasks, setDailyTasks] = useState<DailyTask[]>(() =>
     readStorage<DailyTask[]>('openplan-daily-tasks', []),
   )
 
   const [monthPlans, setMonthPlans] = useState<MonthPlan[]>(() =>
-    readStorage<MonthPlan[]>('openplan-month-plans', createDefaultMonthPlans()),
+    normalizeMonthPlans(readStorage<MonthPlan[]>('openplan-month-plans', createDefaultMonthPlans())),
   )
 
   const [yearlyGoals, setYearlyGoals] = useState<YearlyGoal[]>(() =>
@@ -103,15 +179,16 @@ export default function App() {
 
   const [dailyTitleDraft, setDailyTitleDraft] = useState('')
   const [dailyDetailDraft, setDailyDetailDraft] = useState('')
-  const [dailyReviewTimeDraft, setDailyReviewTimeDraft] = useState('21:30')
+  const [dailyReminderDraft, setDailyReminderDraft] = useState<ReminderSet>(() => createDefaultReminder())
 
   const [monthTitleDraft, setMonthTitleDraft] = useState('')
   const [monthDetailDraft, setMonthDetailDraft] = useState('')
-  const [monthReviewTimeDraft, setMonthReviewTimeDraft] = useState('21:30')
+  const [monthReminderDraft, setMonthReminderDraft] = useState<ReminderSet>(() => createDefaultReminder())
 
   const [yearlyTitleDraft, setYearlyTitleDraft] = useState('')
   const [yearlyDetailDraft, setYearlyDetailDraft] = useState('')
-  const [yearlyReviewTimeDraft, setYearlyReviewTimeDraft] = useState('21:30')
+  const [yearlyCategoryDraft, setYearlyCategoryDraft] = useState<YearCategory>('life')
+  const [yearlyReminderDraft, setYearlyReminderDraft] = useState<ReminderSet>(() => createDefaultReminder())
 
   useEffect(() => {
     localStorage.setItem('openplan-daily-tasks', JSON.stringify(dailyTasks))
@@ -131,38 +208,80 @@ export default function App() {
 
   useEffect(() => {
     const timer = window.setInterval(() => {
-      const currentTime = new Date().toTimeString().slice(0, 5)
+      const currentMinute = nowDateTimeLocal()
       const today = todayString()
 
       dailyTasks.forEach((task) => {
-        const key = `openplan-reminded-daily-${task.id}-${today}`
-        if (task.reviewTime === currentTime && !localStorage.getItem(key)) {
-          alert(`OpenPlan 复盘提醒：${task.title}`)
-          localStorage.setItem(key, 'true')
+        const firstKey = `openplan-reminded-daily-first-${task.id}-${today}`
+        const secondKey = `openplan-reminded-daily-second-${task.id}-${today}`
+
+        if (task.reminders?.first === currentMinute && !localStorage.getItem(firstKey)) {
+          alert(`OpenPlan 当日计划提醒：${task.title}`)
+          localStorage.setItem(firstKey, 'true')
+        }
+
+        if (
+          task.reminders?.secondEnabled &&
+          task.reminders.second === currentMinute &&
+          !localStorage.getItem(secondKey)
+        ) {
+          alert(`OpenPlan 当日计划第二次提醒：${task.title}`)
+          localStorage.setItem(secondKey, 'true')
         }
       })
 
       monthPlans.forEach((plan) => {
         plan.tasks.forEach((task) => {
-          const key = `openplan-reminded-month-${plan.month}-${task.id}-${today}`
-          if (task.reviewTime === currentTime && !localStorage.getItem(key)) {
-            alert(`OpenPlan ${plan.month} 月复盘提醒：${task.title}`)
-            localStorage.setItem(key, 'true')
+          const firstKey = `openplan-reminded-month-first-${plan.month}-${task.id}-${today}`
+          const secondKey = `openplan-reminded-month-second-${plan.month}-${task.id}-${today}`
+
+          if (task.reminders?.first === currentMinute && !localStorage.getItem(firstKey)) {
+            alert(`OpenPlan ${plan.month} 月规划提醒：${task.title}`)
+            localStorage.setItem(firstKey, 'true')
+          }
+
+          if (
+            task.reminders?.secondEnabled &&
+            task.reminders.second === currentMinute &&
+            !localStorage.getItem(secondKey)
+          ) {
+            alert(`OpenPlan ${plan.month} 月规划第二次提醒：${task.title}`)
+            localStorage.setItem(secondKey, 'true')
           }
         })
       })
 
       yearlyGoals.forEach((goal) => {
-        const key = `openplan-reminded-year-${goal.id}-${today}`
-        if (goal.reviewTime === currentTime && !localStorage.getItem(key)) {
-          alert(`OpenPlan 年度目标复盘提醒：${goal.title}`)
-          localStorage.setItem(key, 'true')
+        const firstKey = `openplan-reminded-year-first-${goal.id}-${today}`
+        const secondKey = `openplan-reminded-year-second-${goal.id}-${today}`
+
+        if (goal.reminders?.first === currentMinute && !localStorage.getItem(firstKey)) {
+          alert(`OpenPlan 年度目标提醒：${goal.title}`)
+          localStorage.setItem(firstKey, 'true')
+        }
+
+        if (
+          goal.reminders?.secondEnabled &&
+          goal.reminders.second === currentMinute &&
+          !localStorage.getItem(secondKey)
+        ) {
+          alert(`OpenPlan 年度目标第二次提醒：${goal.title}`)
+          localStorage.setItem(secondKey, 'true')
         }
       })
     }, 30 * 1000)
 
     return () => window.clearInterval(timer)
   }, [dailyTasks, monthPlans, yearlyGoals])
+
+  const monthOrder = useMemo(() => {
+    return Array.from({ length: 12 }, (_, index) => {
+      const value = currentMonth + index
+      return value > 12 ? value - 12 : value
+    })
+  }, [currentMonth])
+
+  const selectedMonthPlan = monthPlans.find((plan) => plan.month === selectedMonth)
 
   const completedTasks = dailyTasks.filter((task) => task.done).length
 
@@ -171,8 +290,6 @@ export default function App() {
     return Math.round((completedTasks / dailyTasks.length) * 100)
   }, [dailyTasks.length, completedTasks])
 
-  const selectedMonthPlan = monthPlans.find((plan) => plan.month === selectedMonth)
-
   const monthlyTaskTotal = monthPlans.reduce((sum, plan) => sum + plan.tasks.length, 0)
 
   const monthlyDoneTotal = monthPlans.reduce(
@@ -180,24 +297,55 @@ export default function App() {
     0,
   )
 
+  function getMonthProgress(month: number) {
+    const plan = monthPlans.find((item) => item.month === month)
+    if (!plan || plan.tasks.length === 0) return 0
+
+    const doneCount = plan.tasks.filter((task) => task.done).length
+    return Math.round((doneCount / plan.tasks.length) * 100)
+  }
+
+  function getYearGoalProgress(goal: YearlyGoal) {
+    if (goal.linkedType === 'daily') {
+      const linkedTask = dailyTasks.find((task) => task.id === goal.linkedId)
+      return linkedTask?.done ? 100 : 0
+    }
+
+    if (goal.linkedType === 'month') {
+      return getMonthProgress(Number(goal.linkedId))
+    }
+
+    return 0
+  }
+  function updateYearlyLink(id: string, linkedType: LinkType, linkedId: string) {
+    setYearlyGoals((prev) =>
+      prev.map((goal) =>
+        goal.id === id ? { ...goal, linkedType, linkedId } : goal,
+      ),
+    )
+  }
+
   const yearlyAverageProgress = useMemo(() => {
     if (yearlyGoals.length === 0) return 0
-    const total = yearlyGoals.reduce((sum, goal) => sum + goal.progress, 0)
+    const total = yearlyGoals.reduce((sum, goal) => sum + getYearGoalProgress(goal), 0)
     return Math.round(total / yearlyGoals.length)
-  }, [yearlyGoals])
+  }, [yearlyGoals, dailyTasks, monthPlans])
+
+  const selectedYearGoal = yearlyGoals.find((goal) => goal.id === selectedYearGoalId)
 
   function resetModalDrafts() {
     setDailyTitleDraft('')
     setDailyDetailDraft('')
-    setDailyReviewTimeDraft('21:30')
+    setDailyReminderDraft(createDefaultReminder())
 
     setMonthTitleDraft('')
     setMonthDetailDraft('')
-    setMonthReviewTimeDraft('21:30')
+    setMonthReminderDraft(createDefaultReminder())
 
     setYearlyTitleDraft('')
     setYearlyDetailDraft('')
-    setYearlyReviewTimeDraft('21:30')
+    setYearlyCategoryDraft('life')
+    setYearlyReminderDraft(createDefaultReminder())
   }
 
   function openModal(type: ModalType) {
@@ -206,6 +354,7 @@ export default function App() {
 
   function closeModal() {
     setModalType(null)
+    setSelectedYearGoalId('')
     resetModalDrafts()
   }
 
@@ -225,7 +374,7 @@ export default function App() {
       const detail = dailyDetailDraft.trim()
 
       if (!title) {
-        alert('请输入日计划标题')
+        alert('请输入当日计划标题')
         return
       }
 
@@ -235,12 +384,12 @@ export default function App() {
         detail,
         done: false,
         date: todayString(),
-        reviewTime: dailyReviewTimeDraft,
+        reminders: dailyReminderDraft,
         quadrant: 'importantNotUrgent',
       }
 
       setDailyTasks((prev) => [newTask, ...prev])
-      addReview(`新增日计划：${title}${detail ? `\n详细内容：${detail}` : ''}`)
+      addReview(`新增当日计划：${title}${detail ? `\n详细内容：${detail}` : ''}`)
       closeModal()
       return
     }
@@ -250,7 +399,7 @@ export default function App() {
       const detail = monthDetailDraft.trim()
 
       if (!title) {
-        alert('请输入月计划事项标题')
+        alert('请输入每月规划事项标题')
         return
       }
 
@@ -259,7 +408,7 @@ export default function App() {
         title,
         detail,
         done: false,
-        reviewTime: monthReviewTimeDraft,
+        reminders: monthReminderDraft,
       }
 
       setMonthPlans((prev) =>
@@ -270,7 +419,7 @@ export default function App() {
         ),
       )
 
-      addReview(`新增 ${selectedMonth} 月计划：${title}${detail ? `\n详细内容：${detail}` : ''}`)
+      addReview(`新增 ${selectedMonth} 月规划：${title}${detail ? `\n详细内容：${detail}` : ''}`)
       closeModal()
       return
     }
@@ -288,8 +437,11 @@ export default function App() {
         id: createId(),
         title,
         detail,
+        category: yearlyCategoryDraft,
         progress: 0,
-        reviewTime: yearlyReviewTimeDraft,
+        reminders: yearlyReminderDraft,
+        linkedType: 'none',
+        linkedId: '',
         createdAt: new Date().toISOString(),
       }
 
@@ -305,10 +457,6 @@ export default function App() {
         task.id === id ? { ...task, done: !task.done } : task,
       ),
     )
-  }
-
-  function deleteDailyTask(id: string) {
-    setDailyTasks((prev) => prev.filter((task) => task.id !== id))
   }
 
   function moveTaskToQuadrant(id: string, quadrant: Quadrant) {
@@ -357,16 +505,10 @@ export default function App() {
     )
   }
 
-  function updateYearlyProgress(id: string, progress: number) {
-    setYearlyGoals((prev) =>
-      prev.map((goal) =>
-        goal.id === id ? { ...goal, progress } : goal,
-      ),
-    )
-  }
 
   function deleteYearlyGoal(id: string) {
     setYearlyGoals((prev) => prev.filter((goal) => goal.id !== id))
+    closeModal()
   }
 
   function clearAllData() {
@@ -382,7 +524,7 @@ export default function App() {
     setMonthPlans(createDefaultMonthPlans())
     setYearlyGoals([])
     setReviews([])
-    setSelectedMonth(1)
+    setSelectedMonth(currentMonth)
     closeModal()
   }
 
@@ -409,12 +551,14 @@ export default function App() {
 
         <div className="date-reminder">
           <span>日期提醒</span>
-          <strong>{new Date().toLocaleDateString('zh-CN', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-            weekday: 'long',
-          })}</strong>
+          <strong>
+            {new Date().toLocaleDateString('zh-CN', {
+              year: 'numeric',
+              month: 'long',
+              day: 'numeric',
+              weekday: 'long',
+            })}
+          </strong>
         </div>
 
         <div className="dashboard-bubbles">
@@ -460,7 +604,7 @@ export default function App() {
       'notImportantNotUrgent',
       'notImportantUrgent',
     ]
-  
+
     return (
       <section className="page">
         <div className="section-head">
@@ -468,53 +612,44 @@ export default function App() {
             <h2>当日计划</h2>
             <p className="muted">添加计划后，可把今日事项拖动到时间管理四象限中。</p>
           </div>
-  
+
           <button className="primary-btn" type="button" onClick={() => openModal('daily')}>
             添加当日计划
           </button>
         </div>
-  
+
         <div className="daily-list-card dopamine-card">
           <h3>今日事项</h3>
           <p className="daily-tip">拖动下方事项按钮到四象限；点击按钮颜色加深表示已完成。</p>
-  
+
           <div className="daily-chip-list">
             {dailyTasks.length === 0 && (
               <div className="empty">暂无任务，点击右上方添加当日计划。</div>
             )}
-  
-  {dailyTasks.map((task) => (
-  <div className="daily-chip-wrap" key={task.id}>
-    <button
-      type="button"
-      draggable
-      onDragStart={(event) => handleDragStart(task.id, event)}
-      onClick={() => toggleDailyTask(task.id)}
-      className={task.done ? 'daily-drag-chip completed' : 'daily-drag-chip'}
-      title={task.detail || task.title}
-    >
-      <span>{task.title}</span>
-      <small>{quadrantLabels[task.quadrant]}</small>
-    </button>
 
-    <button
-      type="button"
-      className="chip-delete-btn"
-      onClick={() => deleteDailyTask(task.id)}
-    >
-      ×
-    </button>
-  </div>
-))}
+            {dailyTasks.map((task) => (
+              <button
+                key={task.id}
+                type="button"
+                draggable
+                onDragStart={(event) => handleDragStart(task.id, event)}
+                onClick={() => toggleDailyTask(task.id)}
+                className={task.done ? 'daily-drag-chip completed' : 'daily-drag-chip'}
+                title={task.detail || task.title}
+              >
+                <span>{task.title}</span>
+                <small>{quadrantLabels[task.quadrant]}</small>
+              </button>
+            ))}
           </div>
         </div>
-  
+
         <div className="matrix-wrap dopamine-card">
           <div className="axis-label axis-top">重要 ↑</div>
           <div className="axis-label axis-left">不紧急 ←</div>
           <div className="axis-label axis-right">→ 紧急</div>
           <div className="axis-label axis-bottom">↓ 不重要</div>
-  
+
           <div className="matrix">
             {quadrantOrder.map((quadrant) => (
               <div
@@ -524,7 +659,7 @@ export default function App() {
                 onDrop={(event) => handleDrop(quadrant, event)}
               >
                 <h3>{quadrantLabels[quadrant]}</h3>
-  
+
                 <div className="task-chip-area">
                   {dailyTasks
                     .filter((task) => task.quadrant === quadrant)
@@ -556,7 +691,7 @@ export default function App() {
         <div className="section-head">
           <div>
             <h2>每月规划</h2>
-            <p className="muted">12 个月左对齐排列，每个月都可以添加和勾选提示事项。</p>
+            <p className="muted">从当前月份开始滚动排列，每个月都可以添加和勾选提示事项。</p>
           </div>
 
           <button className="primary-btn" type="button" onClick={() => openModal('monthTask')}>
@@ -565,20 +700,22 @@ export default function App() {
         </div>
 
         <div className="month-layout">
-          <div className="month-list">
-            {monthPlans.map((plan) => {
-              const doneCount = plan.tasks.filter((task) => task.done).length
+          <div className="month-list month-list-scroll">
+            {monthOrder.map((month) => {
+              const plan = monthPlans.find((item) => item.month === month)
+              const doneCount = plan?.tasks.filter((task) => task.done).length || 0
+              const taskCount = plan?.tasks.length || 0
 
               return (
                 <button
                   type="button"
-                  key={plan.month}
-                  className={selectedMonth === plan.month ? 'month-tab active' : 'month-tab'}
-                  onClick={() => setSelectedMonth(plan.month)}
+                  key={month}
+                  className={selectedMonth === month ? 'month-tab active' : 'month-tab'}
+                  onClick={() => setSelectedMonth(month)}
                 >
-                  <span>{plan.month} 月</span>
+                  <span>{month} 月</span>
                   <small>
-                    {doneCount}/{plan.tasks.length}
+                    {doneCount}/{taskCount}
                   </small>
                 </button>
               )
@@ -611,7 +748,10 @@ export default function App() {
 
                   <div className="item-detail">
                     {task.detail && <p>{task.detail}</p>}
-                    <small>复盘提醒：{task.reviewTime}</small>
+                    <small>第一次提醒：{formatDateTime(task.reminders.first)}</small>
+                    {task.reminders.secondEnabled && (
+                      <small>第二次提醒：{formatDateTime(task.reminders.second)}</small>
+                    )}
                   </div>
 
                   <button
@@ -631,61 +771,73 @@ export default function App() {
   }
 
   function renderYearlyPlan() {
+    const categories: YearCategory[] = ['life', 'health', 'growth', 'side']
+  
     return (
       <section className="page">
         <div className="section-head">
           <div>
             <h2>年度目标</h2>
-            <p className="muted">年度目标使用加粗标题和明显进度条。</p>
           </div>
-
+  
           <button className="primary-btn" type="button" onClick={() => openModal('yearly')}>
             添加年度目标
           </button>
         </div>
-
-        <div className="list yearly-list">
-          {yearlyGoals.length === 0 && (
-            <div className="empty">暂无年度目标，点击右上方添加年度目标。</div>
-          )}
-
-          {yearlyGoals.map((goal) => (
-            <div className="yearly-goal" key={goal.id}>
-              <div className="goal-head">
-                <strong>{goal.title}</strong>
-                <button
-                  type="button"
-                  className="ghost danger"
-                  onClick={() => deleteYearlyGoal(goal.id)}
-                >
-                  删除
-                </button>
+  
+        <div className="year-table-board">
+          {categories.map((category) => {
+            const goalsInCategory = yearlyGoals.filter((goal) => goal.category === category)
+  
+            return (
+              <div className="year-table-column" key={category}>
+                <div className="year-table-head">
+                  <h3>{yearCategoryLabels[category]}</h3>
+                </div>
+  
+                <div className="year-table-list">
+                  {goalsInCategory.length === 0 && (
+                    <div className="year-empty">暂无目标</div>
+                  )}
+  
+                  {goalsInCategory.map((goal) => {
+                    const currentProgress = getYearGoalProgress(goal)
+  
+                    return (
+                      <button
+                        key={goal.id}
+                        type="button"
+                        className="year-progress-card"
+                        onClick={() => {
+                          setSelectedYearGoalId(goal.id)
+                          openModal('yearDetail')
+                        }}
+                      >
+                        <span>{goal.title}</span>
+  
+                        <div className="year-card-progress-meta">
+                          <small>
+                            {goal.linkedType === 'daily' && '日计划同步'}
+                            {goal.linkedType === 'month' && '月计划同步'}
+                            {goal.linkedType === 'none' && '未链接'}
+                          </small>
+  
+                          <strong>{currentProgress}%</strong>
+                        </div>
+  
+                        <div className="year-card-progress-track">
+                          <div
+                            className="year-card-progress-fill"
+                            style={{ width: `${currentProgress}%` }}
+                          />
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
-
-              {goal.detail && <p className="year-detail">{goal.detail}</p>}
-              <small className="year-reminder">复盘提醒：{goal.reviewTime}</small>
-
-              <div className="year-progress-number">{goal.progress}%</div>
-
-              <div className="large-progress-track">
-                <div
-                  className="large-progress-fill"
-                  style={{ width: `${goal.progress}%` }}
-                />
-              </div>
-
-              <input
-                className="year-range"
-                type="range"
-                min="0"
-                max="100"
-                value={goal.progress}
-                onChange={(event) =>
-                  updateYearlyProgress(goal.id, Number(event.target.value))
-                }
-              />
-            </div>
-          ))}
+            )
+          })}
         </div>
       </section>
     )
@@ -698,7 +850,171 @@ export default function App() {
     return renderDashboard()
   }
 
+  function renderReminderInputs(
+    value: ReminderSet,
+    setValue: React.Dispatch<React.SetStateAction<ReminderSet>>,
+  ) {
+    return (
+      <>
+        <label className="modal-field">
+          <span>第一次提醒日期和时间</span>
+          <input
+            type="datetime-local"
+            value={value.first}
+            onChange={(event) =>
+              setValue((prev) => ({
+                ...prev,
+                first: event.target.value,
+              }))
+            }
+          />
+        </label>
+
+        {!value.secondEnabled && (
+          <button
+            type="button"
+            className="second-reminder-btn"
+            onClick={() =>
+              setValue((prev) => ({
+                ...prev,
+                secondEnabled: true,
+              }))
+            }
+          >
+            添加第二次提醒
+          </button>
+        )}
+
+        {value.secondEnabled && (
+          <label className="modal-field">
+            <span>第二次提醒日期和时间</span>
+            <input
+              type="datetime-local"
+              value={value.second}
+              onChange={(event) =>
+                setValue((prev) => ({
+                  ...prev,
+                  second: event.target.value,
+                }))
+              }
+            />
+          </label>
+        )}
+      </>
+    )
+  }
+
+  function renderYearDetailModal() {
+    if (!selectedYearGoal) return null
+
+    const currentProgress = getYearGoalProgress(selectedYearGoal)
+
+    return (
+      <div className="modal-backdrop" role="presentation">
+        <div className="modal-card year-detail-modal" role="dialog" aria-modal="true">
+          <h3>{selectedYearGoal.title}</h3>
+
+          {selectedYearGoal.detail && <p>{selectedYearGoal.detail}</p>}
+
+          <div className="year-detail-meta">
+            <span>分类：{yearCategoryLabels[selectedYearGoal.category]}</span>
+            <span>第一次提醒：{formatDateTime(selectedYearGoal.reminders.first)}</span>
+            {selectedYearGoal.reminders.secondEnabled && (
+              <span>第二次提醒：{formatDateTime(selectedYearGoal.reminders.second)}</span>
+            )}
+          </div>
+
+          <div className="year-progress-number">{currentProgress}%</div>
+
+          <div className="large-progress-track">
+            <div
+              className="large-progress-fill"
+              style={{ width: `${currentProgress}%` }}
+            />
+          </div>
+
+
+          <div className="link-panel">
+            <h4>链接到日计划或月计划</h4>
+
+            <div className="link-actions">
+              <select
+                value={
+                  selectedYearGoal.linkedType === 'daily'
+                    ? selectedYearGoal.linkedId
+                    : ''
+                }
+                onChange={(event) => {
+                  if (event.target.value) {
+                    updateYearlyLink(selectedYearGoal.id, 'daily', event.target.value)
+                  }
+                }}
+              >
+                <option value="">选择一个日计划</option>
+                {dailyTasks.map((task) => (
+                  <option key={task.id} value={task.id}>
+                    {task.done ? '✅' : '⬜️'} {task.title}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={
+                  selectedYearGoal.linkedType === 'month'
+                    ? selectedYearGoal.linkedId
+                    : ''
+                }
+                onChange={(event) => {
+                  if (event.target.value) {
+                    updateYearlyLink(selectedYearGoal.id, 'month', event.target.value)
+                  }
+                }}
+              >
+                <option value="">选择一个月份</option>
+                {Array.from({ length: 12 }, (_, index) => index + 1).map((month) => (
+                  <option key={month} value={String(month)}>
+                    {month} 月完成度 {getMonthProgress(month)}%
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                className="cancel-link-btn"
+                onClick={() => updateYearlyLink(selectedYearGoal.id, 'none', '')}
+              >
+                取消链接
+              </button>
+            </div>
+
+            <p>
+              当前模式：
+              {selectedYearGoal.linkedType === 'daily' && '已链接到日计划，进度由该日计划是否完成决定。'}
+              {selectedYearGoal.linkedType === 'month' && '已链接到月计划，进度由该月事项完成率决定。'}
+              {selectedYearGoal.linkedType === 'none' && '未链接请在下方选择一个日计划或月份来同步完成度。'}
+            </p>
+          </div>
+
+          <div className="modal-actions">
+            <button type="button" className="cancel-btn" onClick={closeModal}>
+              关闭
+            </button>
+
+            <button
+              type="button"
+              className="danger-confirm-btn"
+              onClick={() => deleteYearlyGoal(selectedYearGoal.id)}
+            >
+              删除目标
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   function renderModal() {
+    if (modalType === 'yearDetail') return renderYearDetailModal()
     if (!modalType) return null
 
     const isDaily = modalType === 'daily'
@@ -707,32 +1023,10 @@ export default function App() {
 
     const title = isDaily ? '添加当日计划' : isMonth ? `添加 ${selectedMonth} 月事项` : '添加年度目标'
     const description = isDaily
-      ? '请输入标题、详细内容和本次计划的复盘提醒时间。'
+      ? '请输入标题、详细内容，并设置提醒日期和时间。'
       : isMonth
-        ? '请输入月计划事项，并设置复盘提醒时间。'
-        : '请输入年度目标，并设置长期目标复盘提醒时间。'
-
-    const titleValue = isDaily ? dailyTitleDraft : isMonth ? monthTitleDraft : yearlyTitleDraft
-    const detailValue = isDaily ? dailyDetailDraft : isMonth ? monthDetailDraft : yearlyDetailDraft
-    const timeValue = isDaily ? dailyReviewTimeDraft : isMonth ? monthReviewTimeDraft : yearlyReviewTimeDraft
-
-    function updateTitle(nextValue: string) {
-      if (isDaily) setDailyTitleDraft(nextValue)
-      if (isMonth) setMonthTitleDraft(nextValue)
-      if (isYearly) setYearlyTitleDraft(nextValue)
-    }
-
-    function updateDetail(nextValue: string) {
-      if (isDaily) setDailyDetailDraft(nextValue)
-      if (isMonth) setMonthDetailDraft(nextValue)
-      if (isYearly) setYearlyDetailDraft(nextValue)
-    }
-
-    function updateTime(nextValue: string) {
-      if (isDaily) setDailyReviewTimeDraft(nextValue)
-      if (isMonth) setMonthReviewTimeDraft(nextValue)
-      if (isYearly) setYearlyReviewTimeDraft(nextValue)
-    }
+        ? '请输入月规划事项，并设置提醒日期和时间。'
+        : '请输入年度目标、分类，并设置提醒日期和时间。'
 
     return (
       <div className="modal-backdrop" role="presentation">
@@ -740,11 +1034,30 @@ export default function App() {
           <h3 id="modal-title">{title}</h3>
           <p>{description}</p>
 
+          {isYearly && (
+            <label className="modal-field">
+              <span>年度目标分类</span>
+              <select
+                value={yearlyCategoryDraft}
+                onChange={(event) => setYearlyCategoryDraft(event.target.value as YearCategory)}
+              >
+                <option value="life">⛳️生活</option>
+                <option value="health">🏋️健康</option>
+                <option value="growth">💪自我提升</option>
+                <option value="side">💸副业爱好</option>
+              </select>
+            </label>
+          )}
+
           <label className="modal-field">
             <span>标题</span>
             <input
-              value={titleValue}
-              onChange={(event) => updateTitle(event.target.value)}
+              value={isDaily ? dailyTitleDraft : isMonth ? monthTitleDraft : yearlyTitleDraft}
+              onChange={(event) => {
+                if (isDaily) setDailyTitleDraft(event.target.value)
+                if (isMonth) setMonthTitleDraft(event.target.value)
+                if (isYearly) setYearlyTitleDraft(event.target.value)
+              }}
               placeholder="请输入计划标题"
               autoFocus
             />
@@ -754,20 +1067,19 @@ export default function App() {
             <span>详细内容</span>
             <textarea
               className="modal-textarea"
-              value={detailValue}
-              onChange={(event) => updateDetail(event.target.value)}
+              value={isDaily ? dailyDetailDraft : isMonth ? monthDetailDraft : yearlyDetailDraft}
+              onChange={(event) => {
+                if (isDaily) setDailyDetailDraft(event.target.value)
+                if (isMonth) setMonthDetailDraft(event.target.value)
+                if (isYearly) setYearlyDetailDraft(event.target.value)
+              }}
               placeholder="请输入具体安排、备注或执行标准"
             />
           </label>
 
-          <label className="modal-field">
-            <span>复盘提醒</span>
-            <input
-              type="time"
-              value={timeValue}
-              onChange={(event) => updateTime(event.target.value)}
-            />
-          </label>
+          {isDaily && renderReminderInputs(dailyReminderDraft, setDailyReminderDraft)}
+          {isMonth && renderReminderInputs(monthReminderDraft, setMonthReminderDraft)}
+          {isYearly && renderReminderInputs(yearlyReminderDraft, setYearlyReminderDraft)}
 
           <div className="modal-actions">
             <button type="button" className="cancel-btn" onClick={closeModal}>
